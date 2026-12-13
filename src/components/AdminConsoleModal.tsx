@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   BookOpen,
+  Check,
   CheckCircle2,
   CheckSquare,
   CloudUpload,
+  Copy,
   Database,
   Eye,
   EyeOff,
@@ -31,6 +34,11 @@ import {
   REGION_COLOR_PALETTE,
 } from '../data/kapuasHulu6108Data';
 import { apiFetch } from '../lib/apiClient';
+import {
+  getKeepAliveEndpointUrl,
+  KeepAlivePingResult,
+  pingSupabaseKeepAlive,
+} from '../lib/keepAlive';
 import { isSupabaseConfigured, SUPABASE_URL } from '../lib/supabase';
 import {
   BLUEPRINT_CONSTRAINTS,
@@ -237,6 +245,30 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
       }
     } finally {
       setIsSigningIn(false);
+    }
+  };
+
+  const [isPingingKeepAlive, setIsPingingKeepAlive] = useState(false);
+  const [keepAliveResult, setKeepAliveResult] = useState<KeepAlivePingResult | null>(null);
+  const [copiedKeepAliveUrl, setCopiedKeepAliveUrl] = useState(false);
+
+  const handleTestKeepAlive = async () => {
+    setIsPingingKeepAlive(true);
+    try {
+      const result = await pingSupabaseKeepAlive();
+      setKeepAliveResult(result);
+    } finally {
+      setIsPingingKeepAlive(false);
+    }
+  };
+
+  const handleCopyKeepAliveUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(getKeepAliveEndpointUrl('external-cron'));
+      setCopiedKeepAliveUrl(true);
+      setTimeout(() => setCopiedKeepAliveUrl(false), 2000);
+    } catch {
+      // Clipboard unavailable in restricted context
     }
   };
 
@@ -2202,64 +2234,144 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({
               TAB 4: SUPABASE CLOUD SYNC & STATUS
              ================================================================= */}
           {activeTab === 'cloud' && (
-            <div className="max-w-3xl mx-auto bg-white dark:bg-[#111827] border border-neutral-200/95 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-xs">
-              <div className="flex items-start gap-4">
-                <Database className="w-7 h-7 text-[#0284C7] dark:text-sky-400 shrink-0 mt-0.5" />
-                <div>
-                  <h3 className="text-base font-extrabold text-[#141414] dark:text-white">
-                    Sinkronisasi Dataset &amp; Artikel Kapuas Hulu (6108) ke Supabase PostgreSQL
-                  </h3>
-                  <p className="text-xs sm:text-sm text-neutral-600 dark:text-slate-300 mt-1 leading-relaxed">
-                    Unggah seluruh dataset indikator strategis (Kabupaten Kapuas Hulu, Provinsi Kalimantan Barat, dan Nasional), metadata wilayah, branding, serta artikel jurnalisme data awal ke tabel PostgreSQL Supabase Anda.
-                  </p>
+            <div className="max-w-3xl mx-auto space-y-5">
+              <div className="bg-white dark:bg-[#111827] border border-neutral-200/95 dark:border-slate-800 rounded-2xl p-6 space-y-5 shadow-xs">
+                <div className="flex items-start gap-4">
+                  <Database className="w-7 h-7 text-[#0284C7] dark:text-sky-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h3 className="text-base font-extrabold text-[#141414] dark:text-white">
+                      Sinkronisasi Dataset &amp; Artikel Kapuas Hulu (6108) ke Supabase PostgreSQL
+                    </h3>
+                    <p className="text-xs sm:text-sm text-neutral-600 dark:text-slate-300 mt-1 leading-relaxed">
+                      Unggah seluruh dataset indikator strategis (Kabupaten Kapuas Hulu, Provinsi Kalimantan Barat, dan Nasional), metadata wilayah, branding, serta artikel jurnalisme data awal ke tabel PostgreSQL Supabase Anda.
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-neutral-200/80 dark:border-slate-800">
-                  <div className="text-neutral-500 dark:text-slate-400 font-semibold mb-1">
-                    Status Koneksi Supabase
-                  </div>
-                  <div className="font-extrabold text-[#141414] dark:text-white">
-                    {isSupabaseConfigured
-                      ? 'Terhubung ke Supabase'
-                      : 'Belum Dikonfigurasi (Mode Lokal)'}
-                  </div>
-                  {isSupabaseConfigured && (
-                    <div className="text-[11px] font-mono-tabular text-neutral-500 dark:text-slate-400 truncate mt-1">
-                      {SUPABASE_URL}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-neutral-200/80 dark:border-slate-800">
+                    <div className="text-neutral-500 dark:text-slate-400 font-semibold mb-1">
+                      Status Koneksi Supabase
                     </div>
-                  )}
+                    <div className="font-extrabold text-[#141414] dark:text-white">
+                      {isSupabaseConfigured
+                        ? 'Terhubung ke Supabase'
+                        : 'Belum Dikonfigurasi (Mode Lokal)'}
+                    </div>
+                    {isSupabaseConfigured && (
+                      <div className="text-[11px] font-mono-tabular text-neutral-500 dark:text-slate-400 truncate mt-1">
+                        {SUPABASE_URL}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-neutral-200/80 dark:border-slate-800">
+                    <div className="text-neutral-500 dark:text-slate-400 font-semibold mb-1">
+                      Sesi Admin Aktif
+                    </div>
+                    <div className="font-extrabold text-[#141414] dark:text-white truncate">
+                      {user?.email || 'Belum login'}
+                    </div>
+                    <div className="text-[11px] text-neutral-500 dark:text-slate-400 mt-1">
+                      {isAdmin
+                        ? 'Hak tulis RLS PostgreSQL aktif'
+                        : 'Login Email & Password Admin diperlukan untuk sinkronisasi'}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-neutral-200/80 dark:border-slate-800">
-                  <div className="text-neutral-500 dark:text-slate-400 font-semibold mb-1">
-                    Sesi Admin Aktif
-                  </div>
-                  <div className="font-extrabold text-[#141414] dark:text-white truncate">
-                    {user?.email || 'Belum login'}
-                  </div>
-                  <div className="text-[11px] text-neutral-500 dark:text-slate-400 mt-1">
-                    {isAdmin
-                      ? 'Hak tulis RLS PostgreSQL aktif'
-                      : 'Login Email & Password Admin diperlukan untuk sinkronisasi'}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  disabled={!isSupabaseConfigured || !isAdmin || isSyncingCloud}
+                  onClick={onSeedKapuasHuluToCloud}
+                  className="inline-flex items-center gap-2 px-6 py-3 text-sm font-extrabold text-white bg-[#0284C7] rounded-xl hover:bg-sky-700 disabled:opacity-50 transition-colors cursor-pointer shadow-sm"
+                >
+                  <CloudUpload className="w-4 h-4" />
+                  <span>
+                    {isSyncingCloud
+                      ? 'Menyinkronkan ke Supabase...'
+                      : 'Sinkronkan Dataset & Artikel ke Supabase'}
+                  </span>
+                </button>
               </div>
 
-              <button
-                type="button"
-                disabled={!isSupabaseConfigured || !isAdmin || isSyncingCloud}
-                onClick={onSeedKapuasHuluToCloud}
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-extrabold text-white bg-[#0284C7] rounded-xl hover:bg-sky-700 disabled:opacity-50 transition-colors cursor-pointer shadow-sm"
-              >
-                <CloudUpload className="w-4 h-4" />
-                <span>
-                  {isSyncingCloud
-                    ? 'Menyinkronkan ke Supabase...'
-                    : 'Sinkronkan Dataset & Artikel ke Supabase'}
-                </span>
-              </button>
+              {/* Modul Anti-Sleep Database (Keep-Alive) */}
+              <div className="bg-white dark:bg-[#111827] border border-neutral-200/95 dark:border-slate-800 rounded-2xl p-6 space-y-4 shadow-xs">
+                <div className="flex items-start gap-3.5">
+                  <Activity className="w-6 h-6 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-sm sm:text-base font-extrabold text-[#141414] dark:text-white">
+                      Modul Anti-Sleep Database (Keep-Alive Otomatis)
+                    </h4>
+                    <p className="text-xs sm:text-sm text-neutral-600 dark:text-slate-300 mt-1 leading-relaxed">
+                      Supabase Free Tier menjeda database jika tidak ada aktivitas selama 7 hari. Workflow GitHub Actions (<span className="font-mono text-[11px]">supabase-keepalive.yml</span>) sudah dijadwalkan melakukan ping ringan setiap <strong>3 hari sekali</strong> ke Edge Function <span className="font-mono text-[11px]">keep-alive</span> dan PostgREST.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isPingingKeepAlive}
+                    onClick={handleTestKeepAlive}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isPingingKeepAlive ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isPingingKeepAlive
+                        ? 'Menguji Koneksi...'
+                        : 'Uji Ping Database Sekarang'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyKeepAliveUrl}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-[#141414] dark:text-slate-200 bg-neutral-100 dark:bg-slate-800 hover:bg-neutral-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer"
+                  >
+                    {copiedKeepAliveUrl ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>URL Keep-Alive Disalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Salin URL Endpoint Cron</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {keepAliveResult && (
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                      keepAliveResult.ok
+                        ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-900 dark:text-emerald-200'
+                        : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/60 text-rose-900 dark:text-rose-200'
+                    }`}
+                  >
+                    <div className="font-bold flex flex-wrap items-center justify-between gap-2">
+                      <span>{keepAliveResult.message}</span>
+                      <span className="font-mono-tabular text-[11px] opacity-80">
+                        {keepAliveResult.latencyMs} ms
+                      </span>
+                    </div>
+                    {(keepAliveResult.pingCount !== undefined || keepAliveResult.lastPingAt) && (
+                      <div className="text-[11px] opacity-85 flex flex-wrap gap-3">
+                        {keepAliveResult.pingCount !== undefined && (
+                          <span>Total heartbeat tercatat: {keepAliveResult.pingCount}x</span>
+                        )}
+                        {keepAliveResult.lastPingAt && (
+                          <span>
+                            Ping terakhir: {new Date(keepAliveResult.lastPingAt).toLocaleString('id-ID')}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -113,6 +113,18 @@ function resolveApiEndpoint(
     };
   }
 
+  if (pathname === '/api/supabase/keep-alive') {
+    const qs = new URLSearchParams(parsed.search);
+    if (!qs.has('source')) {
+      qs.set('source', 'admin-console');
+    }
+    return {
+      url: `${baseFnUrl}/keep-alive?${qs.toString()}`,
+      init: init || {},
+      isEdgeFunction: true,
+    };
+  }
+
   return { url: localPath, init: init || {}, isEdgeFunction: false };
 }
 

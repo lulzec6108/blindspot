@@ -128,12 +128,13 @@ npx supabase functions deploy ai-analyze-chart --no-verify-jwt
 npx supabase functions deploy ai-generate-article --no-verify-jwt
 npx supabase functions deploy bps-proxy --no-verify-jwt
 npx supabase functions deploy ai-scrape-bps --no-verify-jwt
+npx supabase functions deploy keep-alive --no-verify-jwt
 ```
 
 > **Mengapa pakai `--no-verify-jwt`?**
-> Flag ini hanya agar permintaan *preflight* browser (`OPTIONS`) tidak terblokir CORS di gateway sebelum sampai ke kode fungsi. Validasi keamanan sesungguhnya tetap berjalan ketat di dalam kode `ai-generate-article`, `bps-proxy`, dan `ai-scrape-bps` lewat `requireAdmin(req)` yang memverifikasi token JWT Supabase Auth **dan** mengecek keberadaan user di tabel `public.admins`.
+> Flag ini hanya agar permintaan *preflight* browser (`OPTIONS`) tidak terblokir CORS di gateway sebelum sampai ke kode fungsi (dan agar `keep-alive` bisa dipanggil otomatis oleh GitHub Actions / cron gratis). Validasi keamanan sesungguhnya tetap berjalan ketat di dalam kode `ai-generate-article`, `bps-proxy`, dan `ai-scrape-bps` lewat `requireAdmin(req)` yang memverifikasi token JWT Supabase Auth **dan** mengecek keberadaan user di tabel `public.admins`.
 
-Verifikasi di Supabase Dashboard -> menu **Edge Functions**: pastikan keempat fungsi berstatus **Active**.
+Verifikasi di Supabase Dashboard -> menu **Edge Functions**: pastikan kelima fungsi berstatus **Active**.
 
 ---
 
@@ -207,6 +208,25 @@ Saat pertama kali dibuka, tabel Supabase masih kosong sehingga aplikasi menampil
 
 ---
 
+## Langkah 9 — Modul Anti-Sleep Supabase (Keep-Alive Otomatis)
+
+Pada paket **Supabase Free Tier**, database otomatis masuk mode *paused/sleep* jika tidak ada query sama sekali selama **7 hari berturut-turut**. Repositori ini sudah dilengkapi **Modul Anti-Sleep 3 lapis** agar database tetap aktif 24/7 secara gratis:
+
+1. **Jalankan migrasi heartbeat (Opsional tapi disarankan)**:
+   - Di Supabase **SQL Editor**, salin dan jalankan file **`supabase/migrations/002_keepalive_heartbeat.sql`**.
+   - File ini membuat tabel 1 baris (`public.keepalive_heartbeat`) dan fungsi RPC `record_keepalive_ping()` yang dibatasi maksimal 1 kali update per 5 menit (aman dari spam dan tidak akan pernah membengkakkan kuota storage).
+2. **Pastikan Edge Function `keep-alive` sudah ter-deploy** (dari Langkah 4.3).
+3. **Jadwal Otomatis via GitHub Actions (Sudah Aktif Begitu Di-push)**:
+   - File **`.github/workflows/supabase-keepalive.yml`** akan otomatis mengirim ping ringan ke Edge Function `keep-alive` dan PostgREST PostgreSQL **setiap 3 hari sekali pukul 10:00 WIB** menggunakan 2 secret GitHub yang sudah Anda pasang (`VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY`).
+   - Untuk mengetes langsung: buka tab **Actions** di GitHub -> pilih **Supabase Database Keep-Alive** -> klik **Run workflow**.
+4. **Uji Ping 1-Klik di Konsol Admin**:
+   - Di aplikasi live -> buka **Admin -> Sinkronisasi Supabase -> Modul Anti-Sleep Database** -> klik **Uji Ping Database Sekarang** untuk melihat latensi, waktu ping terakhir, dan jumlah heartbeat.
+5. **Tips Tambahan (Jaga-Jaga Batas 60 Hari GitHub Actions)**:
+   - GitHub Actions otomatis menonaktifkan jadwal `cron` jika sebuah repositori tidak menerima commit baru selama **60 hari**.
+   - Jika Anda jarang update kode, cukup daftar akun gratis di **cron-job.org** atau **UptimeRobot**, klik **Salin URL Endpoint Cron** di Konsol Admin (`https://<PROJECT_REF>.supabase.co/functions/v1/keep-alive?source=external-cron`), lalu jadwalkan `GET` setiap 3–5 hari sekali (tanpa perlu header rahasia).
+
+---
+
 ## Checklist Verifikasi Setelah Live
 
 - [ ] Halaman utama terbuka mulus di `https://<username>.github.io/<nama-repo>/` tanpa error 404 pada aset maupun foto avatar penulis artikel (**Fayadh Abiyyi**).
@@ -214,6 +234,7 @@ Saat pertama kali dibuka, tabel Supabase masih kosong sehingga aplikasi menampil
 - [ ] Pengguna umum **tidak** melihat tombol tulis artikel & **tidak** bisa mengubah data di Supabase (ditolak otomatis oleh RLS).
 - [ ] Login Admin (Email & Password) berhasil di Konsol Admin dan menampilkan status **Sesi Admin Aktif**.
 - [ ] Edit / tambah indikator, tulis artikel AI investigasi, **Explorer Web API BPS**, dan **Scraper BPS Multi-Tahun** berjalan lancar dan tersimpan permanen setelah refresh halaman.
+- [ ] Workflow **Supabase Database Keep-Alive** sukses hijau saat dijalankan manual di tab **Actions** GitHub.
 
 ---
 
